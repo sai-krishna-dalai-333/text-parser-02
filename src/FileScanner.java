@@ -33,6 +33,7 @@ public class FileScanner {
         String textLine;
         boolean captureMode = false;
         StringBuilder accumulatedText = new StringBuilder();
+        int currentDocId = -1;
 
         while ((textLine = reader.readLine()) != null) {
             if (textLine.contains("<DOCNO>")) {
@@ -40,18 +41,20 @@ public class FileScanner {
                 try {
                     String[] hyphenSplit = fetchedId.split("-");
                     if (hyphenSplit.length > 1) {
-                        int numericValue = Integer.parseInt(hyphenSplit[1].trim());
-                        db.insertDocument(fetchedId, numericValue);
+                        currentDocId = Integer.parseInt(hyphenSplit[1].trim());
+                        db.insertDocument(fetchedId, currentDocId);
                     }
                 } catch (NumberFormatException e) {
-                    // Ignore malformed IDs
+        
                 }
             } else if (textLine.contains("<TEXT>")) {
                 captureMode = true;
             } else if (textLine.contains("</TEXT>")) {
                 captureMode = false;
-                processor.processStringBlock(accumulatedText.toString());
-                accumulatedText.setLength(0); // clear for next document
+                if (currentDocId != -1) {
+                    processor.processStringBlock(accumulatedText.toString(), currentDocId);
+                }
+                accumulatedText.setLength(0);
             } else if (captureMode) {
                 accumulatedText.append(textLine).append(" ");
             }

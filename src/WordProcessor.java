@@ -7,8 +7,7 @@ public class WordProcessor {
         this.stemmerTool = new Porter();
     }
 
-    public void processStringBlock(String rawContent) {
-        // Split on non-alphanumeric characters
+    public void processStringBlock(String rawContent, int docId) {
         String[] extractedTokens = rawContent.toLowerCase().split("[^a-z0-9]+");
         
         for (String singleToken : extractedTokens) {
@@ -19,7 +18,7 @@ public class WordProcessor {
             String finalizedWord = stemmerTool.stripAffixes(singleToken);
             
             if (finalizedWord.length() > 0) {
-                db.insertTerm(finalizedWord);
+                db.addTermOccurrence(finalizedWord, docId);
             }
         }
     }
