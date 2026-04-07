@@ -2,14 +2,15 @@ import java.io.*;
 import java.util.*;
 
 public class StorageManager {
+    // Dictionaries
     private Map<String, Integer> termToId = new TreeMap<>();
     private Map<Integer, String> idToTerm = new TreeMap<>();
     private Map<String, Integer> fileRegistry = new TreeMap<>();
     private Set<String> ignoredWords = new HashSet<>();
-    private int termIdCounter = 0;
 
-    private Map<Integer, Map<Integer, Integer>> forwardIndex = new TreeMap<>();
-    private Map<Integer, Map<Integer, Integer>> invertedIndex = new TreeMap<>();
+    // Temporary Indices (Using Strings to maintain alphabetical order)
+    private Map<Integer, Map<String, Integer>> tempForward = new TreeMap<>();
+    private Map<String, Map<Integer, Integer>> tempInverted = new TreeMap<>();
 
     public void initStopWords(String filepath) throws IOException {
         BufferedReader fileReader = new BufferedReader(new FileReader(filepath));
@@ -31,53 +32,75 @@ public class StorageManager {
         fileRegistry.put(docName, generatedId);
     }
 
-    
+    // Accumulate occurrences using strings first
     public void addTermOccurrence(String word, int docId) {
-        if (!termToId.containsKey(word)) {
-            termIdCounter++;
-            termToId.put(word, termIdCounter);
-            idToTerm.put(termIdCounter, word);
-        }
-        int wordId = termToId.get(word);
+        // Update Forward Index
+        tempForward.putIfAbsent(docId, new TreeMap<>());
+        Map<String, Integer> docWordCounts = tempForward.get(docId);
+        docWordCounts.put(word, docWordCounts.getOrDefault(word, 0) + 1);
 
-        forwardIndex.putIfAbsent(docId, new TreeMap<>());
-        Map<Integer, Integer> docWordCounts = forwardIndex.get(docId);
-        docWordCounts.put(wordId, docWordCounts.getOrDefault(wordId, 0) + 1);
-        invertedIndex.putIfAbsent(wordId, new TreeMap<>());
-        Map<Integer, Integer> wordDocCounts = invertedIndex.get(wordId);
+        // Update Inverted Index
+        tempInverted.putIfAbsent(word, new TreeMap<>());
+        Map<Integer, Integer> wordDocCounts = tempInverted.get(word);
         wordDocCounts.put(docId, wordDocCounts.getOrDefault(docId, 0) + 1);
     }
 
-    public Integer getTermId(String term) {
-        return termToId.get(term);
-    }
+    public void buildDictionariesAndExport() throws IOException {
+        // 1. Assign IDs Alphabetically 
+        // tempInverted is a TreeMap, so its keys are automatically alphabetical
+        int wordIdCounter = 1;
+        for (String word : tempInverted.keySet()) {
+            termToId.put(word, wordIdCounter);
+            idToTerm.put(wordIdCounter, word);
+            wordIdCounter++;
+        }
 
-    
-    public Map<Integer, Integer> getInvertedIndexForTerm(int wordId) {
-        return invertedIndex.getOrDefault(wordId, new TreeMap<>());
-    }
+        // 2. Export Word Dictionary
+        BufferedWriter wOut = new BufferedWriter(new FileWriter("word_dict.txt"));
+        for (Map.Entry<String, Integer> entry : termToId.entrySet()) {
+            wOut.write(entry.getKey() + "\t" + entry.getValue() + "\n");
+        }
+        wOut.close();
 
-    public void exportIndices(String forwardPath, String invertedPath) throws IOException {
-        BufferedWriter fOut = new BufferedWriter(new FileWriter(forwardPath));
-        for (Map.Entry<Integer, Map<Integer, Integer>> entry : forwardIndex.entrySet()) {
+        // 3. Export Document Dictionary
+        BufferedWriter dOut = new BufferedWriter(new FileWriter("doc_dict.txt"));
+        for (Map.Entry<String, Integer> entry : fileRegistry.entrySet()) {
+            dOut.write(entry.getKey() + "\t" + entry.getValue() + "\n");
+        }
+        dOut.close();
+
+        // 4. Export Forward Index (Translating strings to IDs)
+        BufferedWriter fOut = new BufferedWriter(new FileWriter("forward_index.txt"));
+        for (Map.Entry<Integer, Map<String, Integer>> entry : tempForward.entrySet()) {
             StringBuilder sb = new StringBuilder();
             sb.append(entry.getKey()).append(":");
-            for (Map.Entry<Integer, Integer> termFreq : entry.getValue().entrySet()) {
-                sb.append(" ").append(termFreq.getKey()).append(": ").append(termFreq.getValue()).append(";");
+            for (Map.Entry<String, Integer> termFreq : entry.getValue().entrySet()) {
+                sb.append(" ").append(termToId.get(termFreq.getKey())).append(": ").append(termFreq.getValue()).append(";");
             }
             fOut.write(sb.toString() + "\n");
         }
         fOut.close();
 
-        BufferedWriter iOut = new BufferedWriter(new FileWriter(invertedPath));
-        for (Map.Entry<Integer, Map<Integer, Integer>> entry : invertedIndex.entrySet()) {
+        // 5. Export Inverted Index (Translating strings to IDs)
+        BufferedWriter iOut = new BufferedWriter(new FileWriter("inverted_index.txt"));
+        for (Map.Entry<String, Map<Integer, Integer>> entry : tempInverted.entrySet()) {
             StringBuilder sb = new StringBuilder();
-            sb.append(entry.getKey()).append(":");
+            sb.append(termToId.get(entry.getKey())).append(":");
             for (Map.Entry<Integer, Integer> docFreq : entry.getValue().entrySet()) {
                 sb.append(" ").append(docFreq.getKey()).append(": ").append(docFreq.getValue()).append(";");
             }
             iOut.write(sb.toString() + "\n");
         }
         iOut.close();
+    }
+
+    // Helper for testing
+    public Integer getTermId(String term) {
+        return termToId.get(term);
+    }
+
+    // Helper for testing
+    public Map<Integer, Integer> getInvertedIndexForTerm(String term) {
+        return tempInverted.getOrDefault(term, new TreeMap<>());
     }
 }

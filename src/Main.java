@@ -24,12 +24,15 @@ public class Main {
             long startTime = System.currentTimeMillis();
             
             scanner.readDirectory(corpusDir);
-            storage.exportIndices("forward_index.txt", "inverted_index.txt");
+            
+            // Call the newly updated export method
+            storage.buildDictionariesAndExport();
             
             long endTime = System.currentTimeMillis();
             System.out.println("Processing finished in " + (endTime - startTime) + " ms.");
-            System.out.println("Data exported to forward_index.txt and inverted_index.txt");
+            System.out.println("Data exported: forward_index.txt, inverted_index.txt, word_dict.txt, doc_dict.txt");
 
+            // --- Phase 2 Interactive Testing Interface ---
             Scanner console = new Scanner(System.in);
             Porter stemmer = new Porter();
 
@@ -52,18 +55,24 @@ public class Main {
                 }
 
                 String stemmedQuery = stemmer.stripAffixes(query);
-
                 Integer wordId = storage.getTermId(stemmedQuery);
+                
                 if (wordId == null) {
-                    System.out.println("The term '" + query + "' (stemmed as '" + stemmedQuery + "') does not exist in the dictionary.");
+                    System.out.println("The term '" + query + "' does not exist in the dictionary.");
                 } else {
-                    Map<Integer, Integer> postingList = storage.getInvertedIndexForTerm(wordId);
+                    // Look up using the string since tempInverted uses strings
+                    Map<Integer, Integer> postingList = storage.getInvertedIndexForTerm(stemmedQuery);
                     
                     StringBuilder sb = new StringBuilder();
-                    sb.append(query).append(" (ID: ").append(wordId).append("):");
+                    sb.append(query).append(": ");
                     
+                    boolean first = true;
                     for (Map.Entry<Integer, Integer> entry : postingList.entrySet()) {
-                        sb.append(" ").append(entry.getKey()).append(": ").append(entry.getValue()).append(" ;");
+                        if (!first) {
+                            sb.append("; ");
+                        }
+                        sb.append(entry.getKey()).append(":").append(entry.getValue());
+                        first = false;
                     }
                     
                     System.out.println(sb.toString());
